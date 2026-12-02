@@ -13,9 +13,14 @@ import java.io.*;
  * Configuration for the 'LUMEN' optical CMOS camera.
  * Currently consists of:
  * <ul>
- * <li>A Teledyne COSMOS-4K CMOS camera.
+ * <li>A Teledyne COSMOS-4.8K CMOS camera.
  * <li>A 14 position single filter wheel (filter 1).
  * <li>Two neutral density filter slides containing a neutral density filter (filter 2 and filter 3).
+ * </ul>
+ * The COSMOS camera has a variety of readout options, for robotic usage we define 2 readout modes:
+ * <ul>
+ * <li><b>Standard</b> 18-bit, 2x2 binned.
+ * <li><b>Fast</b> 14-bit, 2x2 binned.
  * </ul>
  * @version $Revision$
  * @author cjm
@@ -46,6 +51,20 @@ public class LUMENConfig  extends InstrumentConfig implements Serializable
 	 */
 	public final static int LUMEN_FILTER_INDEX_COUNT                     = 4;
 	/**
+	 * COSMOS camera Readout mode, in this case no mode set.
+	 */
+	public final static int COSMOS_READOUT_MODE_NONE                     = 0;
+	/**
+	 * COSMOS camera Standard Readout mode (18-bit, 2x2 binned). 
+	 * These constants match those in ngat.phase2.XLUMENInstrumentConfig.java.
+	 */
+	public final static int COSMOS_READOUT_MODE_STANDARD                 = 1;
+	/**
+	 * COSMOS camera Fast Readout mode (14-bit, 2x2 binned).
+	 * These constants match those in ngat.phase2.XLUMENInstrumentConfig.java.
+	 */
+	public final static int COSMOS_READOUT_MODE_FAST                     = 2;
+	/**
 	 * Maximum number of filters. Always 1 more than actual as 0 is always empty.
 	 * @see #LUMEN_FILTER_INDEX_COUNT
 	 */
@@ -69,7 +88,14 @@ public class LUMENConfig  extends InstrumentConfig implements Serializable
 
 	/** Actual number of wheels.*/
 	protected int wheelCount;
-
+	/**
+	 * What readout mode to read the COSMOS camera out in.
+	 * @see #COSMOS_READOUT_MODE_NONE
+	 * @see #COSMOS_READOUT_MODE_STANDARD
+	 * @see #COSMOS_READOUT_MODE_FAST
+	 */
+	protected int readoutMode = COSMOS_READOUT_MODE_NONE;
+		
 	/**
 	 * Default constructor.
 	 */
@@ -127,6 +153,39 @@ public class LUMENConfig  extends InstrumentConfig implements Serializable
 	}
 
 	/**
+	 * Set the camera readout mode.
+	 * @param mode The camera mode, as an enumerated integer, one of:
+	 *        COSMOS_READOUT_MODE_NONE, COSMOS_READOUT_MODE_STANDARD, COSMOS_READOUT_MODE_FAST
+	 * @exception IllegalArgumentException Thrown if the mode parameter is not a legal camera mode enumeration.
+	 * @see #COSMOS_READOUT_MODE_NONE
+	 * @see #COSMOS_READOUT_MODE_STANDARD
+	 * @see #COSMOS_READOUT_MODE_FAST
+	 */
+	public void setReadoutMode(int mode) throws IllegalArgumentException 
+	{
+		if((mode != COSMOS_READOUT_MODE_NONE)&&(mode != COSMOS_READOUT_MODE_STANDARD)&&
+		   (mode != COSMOS_READOUT_MODE_FAST))
+		{
+			throw new IllegalArgumentException("LUMENConfig: " + name + " : camera readout mode " + mode
+							   + " not a legal value.");
+		}
+		this.readoutMode = mode;
+	}
+
+	/**
+	 * Get the currently selected camera Readout mode.
+	 * @return An integer enumeration of the currently selected readout mode, one of:
+	 *         COSMOS_READOUT_MODE_NONE, COSMOS_READOUT_MODE_STANDARD, COSMOS_READOUT_MODE_FAST
+	 * @see #COSMOS_READOUT_MODE_NONE
+	 * @see #COSMOS_READOUT_MODE_STANDARD
+	 * @see #COSMOS_READOUT_MODE_FAST
+	 */
+	public int getReadoutMode()
+	{
+		return readoutMode;
+	}
+	
+	/**
 	 * Return the maximum number of detectors.
 	 * @return The maximum number of detectors.
 	 * @see #maxDetectorCount
@@ -169,6 +228,8 @@ public class LUMENConfig  extends InstrumentConfig implements Serializable
 			if (!filterName[wheel].equals(cother.getFilterName(wheel)))
 				return false;
 		}
+		if(readoutMode != cother.getReadoutMode())
+			return false;
 		if (detectors[0].getXBin() != cother.getDetector(0).getXBin())
 			return false;
 		if (detectors[0].getYBin() != cother.getDetector(0).getYBin())
@@ -188,6 +249,7 @@ public class LUMENConfig  extends InstrumentConfig implements Serializable
 		DEFAULT.setFilterName(LUMEN_FILTER_INDEX_FILTER_WHEEL, CLEAR);
 		DEFAULT.setFilterName(LUMEN_FILTER_INDEX_FILTER_SLIDE_LOWER, CLEAR);
 		DEFAULT.setFilterName(LUMEN_FILTER_INDEX_FILTER_SLIDE_UPPER, CLEAR);
+		DEFAULT.setReadoutMode(COSMOS_READOUT_MODE_STANDARD);
 		LUMENDetector detector = new LUMENDetector();
 		detector.setXBin(2);
 		detector.setYBin(2);
@@ -204,6 +266,8 @@ public class LUMENConfig  extends InstrumentConfig implements Serializable
 	public void writeXml(PrintStream out, int level) 
 	{
 		out.println(tab(level)+"<LUMENConfig name = '"+name+"'>");
+	        out.println(tab(level+1)+"<readoutMode>"+readoutModeToString()+
+			    "</readoutMode>");
 		for (int wheel = LUMEN_FILTER_INDEX_FILTER_WHEEL; wheel < wheelCount; wheel++)
 			out.println(tab(level+1)+"<filterName"+wheel+">"+filterName[wheel]+"</filterName"+wheel+">");
 		detectors[0].writeXml(out,level+1);
@@ -216,11 +280,64 @@ public class LUMENConfig  extends InstrumentConfig implements Serializable
 	 */
 	public String toString() 
 	{ 
-		String desc = "LUMENConfig: "+name;
+		StringBuffer sb = null;
+		
+		sb = new StringBuffer();
+		sb.append("LUMENConfig: "+name);
+		sb.append(" readoutMode = "+readoutModeToString());
 		for (int wheel = LUMEN_FILTER_INDEX_FILTER_WHEEL; wheel < wheelCount; wheel++)
-			desc += ", Wheel["+wheel+"]: "+filterName[wheel];
-		desc += ", Bin: ["+detectors[0].getXBin()+" x "+detectors[0].getYBin()+"]";
-		return desc;
+			sb.append(", Wheel["+wheel+"]: "+filterName[wheel]);
+		sb.append(", Bin: ["+detectors[0].getXBin()+" x "+detectors[0].getYBin()+"]");
+		return sb.toString();
+	}
+	
+	/**
+	 * Return a string version of the COSMOS camera readout mode.
+	 * @return A string, one of "none", "standard" or "fast".
+	 * @exception IllegalArgumentException Thrown if the readoutMode is not a known readout mode enumeration.
+	 * @see #readoutMode
+	 * @see #COSMOS_READOUT_MODE_NONE
+	 * @see #COSMOS_READOUT_MODE_STANDARD
+	 * @see #COSMOS_READOUT_MODE_FAST
+	 */
+	public String readoutModeToString() throws IllegalArgumentException
+	{
+		if(readoutMode == COSMOS_READOUT_MODE_NONE)
+			return "none";
+		else if(readoutMode == COSMOS_READOUT_MODE_STANDARD)
+			return "standard";
+		else if(readoutMode == COSMOS_READOUT_MODE_FAST)
+			return "fast";
+		else
+			throw new IllegalArgumentException("ngat.phase2.LUMENConfig:readoutModeToString:"+
+							   "Illegal readout mode enumeration:"+readoutMode);
+
+	}
+	
+	/**
+	 * Parse a string into a suitable readout mode enumeration.
+	 * @param modeString A String, should be one of "none", "standard" or "fast" to be successful.
+	 * @return The readout mode enumeration number corresponding to the modeString, one of 
+	 *         COSMOS_READOUT_MODE_NONE, COSMOS_READOUT_MODE_STANDARD or COSMOS_READOUT_MODE_FAST.
+	 * @exception IllegalArgumentException Thrown if modeString is not a suitable string.
+	 * @see #COSMOS_READOUT_MODE_NONE
+	 * @see #COSMOS_READOUT_MODE_STANDARD
+	 * @see #COSMOS_READOUT_MODE_FAST
+	 */
+	public static int parseReadoutMode(String modeString) throws IllegalArgumentException
+	{
+		int readoutMode;
+
+		if(modeString.equals("none"))
+			readoutMode = COSMOS_READOUT_MODE_NONE;
+		else if(modeString.equals("standard"))
+			readoutMode = COSMOS_READOUT_MODE_STANDARD;
+		else if(modeString.equals("fast"))
+			readoutMode = COSMOS_READOUT_MODE_FAST;
+		else
+			throw new IllegalArgumentException("ngat.phase2.LUMENConfig:parseReadoutMode:"+
+							   "Illegal readout mode string:"+modeString);
+		return readoutMode;
 	}
 }
 	
